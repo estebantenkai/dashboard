@@ -816,6 +816,23 @@ body.online .btn-danger[onclick="resetData()"]{display:none}
         <tbody id="tbody-planes-usd"></tbody>
       </table>
     </div>
+
+    <!-- PROGRAMA FOCO 2027 -->
+    <div class="card card-pad" style="margin-top:13px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;flex-wrap:wrap">
+        <div><div class="section-title">Programa Foco 2027</div><div class="section-sub">Precios fijos (no se calculan por encuentro). Editás Pago único y Valor de cuota; el valor hora se calcula con la duración real de cada encuentro.</div></div>
+        <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)">
+          Encuentros <input class="form-input" type="number" id="foco-ses" style="padding:6px 8px;font-size:11px;width:60px" onchange="calcFoco()">
+          Minutos <input class="form-input" type="number" id="foco-min" style="padding:6px 8px;font-size:11px;width:60px" onchange="calcFoco()">
+          Cuotas <input class="form-input" type="number" id="foco-ncuotas" style="padding:6px 8px;font-size:11px;width:50px" onchange="calcFoco()">
+          <button class="btn btn-success btn-sm" onclick="saveFoco()">Guardar Foco</button>
+        </div>
+      </div>
+      <table class="tbl">
+        <thead><tr><th>Valor</th><th style="color:var(--violet)">Pago único</th><th style="color:var(--violet)">Valor de cuota</th><th style="color:var(--muted)">Total en cuotas</th><th style="color:var(--muted)">P/encuentro único</th><th style="color:var(--muted)">Valor hora (único)</th><th style="color:var(--muted)">Valor hora (cuotas)</th></tr></thead>
+        <tbody id="tbody-foco"></tbody>
+      </table>
+    </div>
   </div>
 
   <!-- RECURSOS -->
@@ -1992,6 +2009,7 @@ function renderConfig(){
     <td class="price-by-ses" id="pu-unico-${i}" style="color:var(--muted)">USD ${uni}</td>
     <td class="price-by-ses" id="pu-pses-unico-${i}" style="color:var(--muted)">USD ${Math.round(uni/ses)}<div class="discount-pct">${p.dtoPct||0}% dto</div></td>
   </tr>`;}).join('');
+  renderFoco();
 }
 function calcPsesARS(i){
   const ses=+document.getElementById(`pl-ses-${i}`).value||1;
@@ -2023,9 +2041,49 @@ function readNum(id,prev){
   const n=Number(raw);
   return Number.isFinite(n)?n:prev;      // número válido (incl. 0) → usar; basura → conservar
 }
+// ═══ Programa Foco 2027: precios fijos por segmento (general / ex clientes) y moneda ═══
+const FOCO_ROWS=[['ars','general','ARS · Valor general'],['ars','exclientes','ARS · Ex clientes'],['usd','general','USD · Valor general'],['usd','exclientes','USD · Ex clientes']];
+function focoDefaults(){return {sesiones:8,minutos:50,cuotas:3,
+  ars:{general:{unico:740000,cuota:270000},exclientes:{unico:630000,cuota:230000}},
+  usd:{general:{unico:500,cuota:185},exclientes:{unico:425,cuota:155}}};}
+function getFoco(){if(!planes.foco)planes.foco=focoDefaults();return planes.foco;}
+function focoMoney(cur,n){return cur==='usd'?'USD '+Math.round(n).toLocaleString('es-AR'):fmt(Math.round(n));}
+function renderFoco(){
+  const f=getFoco();setV('foco-ses',f.sesiones);setV('foco-min',f.minutos);setV('foco-ncuotas',f.cuotas);
+  const tb=document.getElementById('tbody-foco');if(!tb)return;
+  tb.innerHTML=FOCO_ROWS.map(([cur,seg,lbl],i)=>{const r=f[cur][seg];return `<tr>
+    <td style="font-weight:600">${lbl}</td>
+    <td><input class="tbl-input" type="number" id="foco-uni-${i}" value="${r.unico}" style="width:105px" onchange="calcFoco()"></td>
+    <td><input class="tbl-input" type="number" id="foco-cuo-${i}" value="${r.cuota}" style="width:95px" onchange="calcFoco()"></td>
+    <td class="price-by-ses" id="foco-tot-${i}" style="color:var(--muted)"></td>
+    <td class="price-by-ses" id="foco-pxe-${i}" style="color:var(--muted)"></td>
+    <td class="price-by-ses" id="foco-vhu-${i}" style="color:var(--muted)"></td>
+    <td class="price-by-ses" id="foco-vhc-${i}" style="color:var(--muted)"></td>
+  </tr>`;}).join('');
+  calcFoco();
+}
+function calcFoco(){
+  const f=getFoco();
+  const ses=readNum('foco-ses',f.sesiones)||1,min=readNum('foco-min',f.minutos)||60,nc=readNum('foco-ncuotas',f.cuotas)||1;
+  const horas=ses*min/60;
+  FOCO_ROWS.forEach(([cur,seg],i)=>{const r=f[cur][seg];
+    const uni=readNum(`foco-uni-${i}`,r.unico),cuo=readNum(`foco-cuo-${i}`,r.cuota),tot=cuo*nc;
+    const set=(id,t)=>{const el=document.getElementById(id);if(el)el.innerHTML=t;};
+    set(`foco-tot-${i}`,`${focoMoney(cur,tot)}<div class="discount-pct">${nc} × ${focoMoney(cur,cuo)}</div>`);
+    set(`foco-pxe-${i}`,focoMoney(cur,uni/ses));
+    set(`foco-vhu-${i}`,focoMoney(cur,uni/horas));
+    set(`foco-vhc-${i}`,focoMoney(cur,tot/horas));
+  });
+}
+function saveFoco(){
+  const f=getFoco();
+  const nf={sesiones:readNum('foco-ses',f.sesiones),minutos:readNum('foco-min',f.minutos),cuotas:readNum('foco-ncuotas',f.cuotas),ars:{},usd:{}};
+  FOCO_ROWS.forEach(([cur,seg],i)=>{const r=f[cur][seg];nf[cur][seg]={unico:readNum(`foco-uni-${i}`,r.unico),cuota:readNum(`foco-cuo-${i}`,r.cuota)};});
+  planes.foco=nf;save('planes',planes);toast('Precios de Foco 2027 guardados ✓');renderFoco();
+}
 function savePlanes(){
   const fecha=v('cfg-planes-fecha');if(!fecha){toast('Agregá una fecha de vigencia','w');return;}
-  planes={vigencia:fecha,
+  planes={vigencia:fecha,foco:getFoco(),
     ars:planes.ars.map((p,i)=>{
       const ses=readNum(`pl-ses-${i}`,p.sesiones);
       const pxe=readNum(`pl-pxe-${i}`,Math.round((p.lista||0)/(p.sesiones||1)));
