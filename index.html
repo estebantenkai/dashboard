@@ -846,7 +846,7 @@ body.online .btn-danger[onclick="resetData()"]{display:none}
       <div class="form-group span2"><label class="form-label">Mail (opcional)</label><input class="form-input" type="email" id="f-email" placeholder="nombre@correo.com"></div>
       <div class="form-group"><label class="form-label">País</label><select class="form-select" id="f-pais"><option>ARG</option><option>MEX</option><option>COL</option><option>CHI</option><option>ESP</option><option>USA</option><option>Otro</option></select></div>
       <div class="form-group"><label class="form-label">Moneda</label><select class="form-select" id="f-moneda"><option>ARS</option><option>USD</option></select></div>
-      <div class="form-group"><label class="form-label">Origen</label><select class="form-select" id="f-origen"><option>Tenkai</option><option>UDESA</option><option>LZ</option><option>UNLP</option><option>Referencia</option><option>LinkedIn</option><option>Instagram</option><option>Otro</option></select></div>
+      <div class="form-group"><label class="form-label">Origen</label><select class="form-select fuente-select" id="f-origen"></select></div>
       <div class="form-group"><label class="form-label">Modalidad pago</label><select class="form-select" id="f-modalidad"><option>Único</option><option>Cuotas</option><option>Encuentro suelto</option></select></div>
       <div class="form-group"><label class="form-label">Reuniones pactadas</label><input class="form-input" type="number" id="f-reuniones" value="6"></div>
       <div class="form-group"><label class="form-label">Precio por encuentro ARS</label><input class="form-input" type="number" id="f-precio" placeholder="96000"><div class="form-hint">Se congela aquí al cerrar la venta</div></div>
@@ -883,7 +883,7 @@ body.online .btn-danger[onclick="resetData()"]{display:none}
       <div class="form-group span2"><label class="form-label">Nombre del prospecto</label><input class="form-input" id="e-nombre" placeholder="Nombre completo"></div>
       <div class="form-group span2"><label class="form-label">Mail (opcional)</label><input class="form-input" type="email" id="e-email" placeholder="nombre@correo.com"></div>
       <div class="form-group"><label class="form-label">Fecha</label><input class="form-input" type="date" id="e-fecha"></div>
-      <div class="form-group"><label class="form-label">Canal</label><select class="form-select" id="e-canal"><option>LinkedIn</option><option>Referencia</option><option>Web</option><option>Instagram</option><option>Facebook</option><option>Otro</option></select></div>
+      <div class="form-group"><label class="form-label">Canal</label><select class="form-select fuente-select" id="e-canal"></select></div>
       <div class="form-group"><label class="form-label">País</label><select class="form-select" id="e-pais"><option>ARG</option><option>MEX</option><option>COL</option><option>CHI</option><option>ESP</option><option>USA</option><option>Otro</option></select></div>
       <div class="form-group"><label class="form-label">Plan consultado</label><select class="form-select" id="e-plan"><option>–</option><option>Career Starter</option><option>Professional Growth</option><option>Strategic Path</option><option>Proceso de Liderazgo</option><option>Emprendedurismo</option><option>Plan especial</option><option>Entrenamientos para entrevistas</option></select></div>
       <div class="form-group"><label class="form-label">¿Se envió mail de seguimiento?</label><select class="form-select" id="e-mailseguimiento"><option>Aún no</option><option>Sí</option><option>No</option></select></div>
@@ -1183,7 +1183,14 @@ function saveFYState(){save('fyMeta',fyMeta);save('fyArchives',fyArchives);}
 function totalARS(c){return (c.reuniones||0)*(c.precio||0);}
 function totalProy(p){const v=p.moneda==='USD'?(p.valor||0)*(config.tc||1420):(p.valor||0);return v*(p.meses||1);}
 function v(id){const el=document.getElementById(id);return el?el.value:'';}
-function setV(id,val){const el=document.getElementById(id);if(el)el.value=val!==undefined&&val!==null?val:'';}
+// Lista única de fuentes: la misma que usa la ficha de inicio (tufichadeinicio). Si cambiás una, cambiá la otra.
+const FUENTES=['Referencia','Ex cliente','LinkedIn','Instagram','TikTok','Facebook','Google','ChatGPT','Gemini','Claude','Perplexity','UDESA','UNLP','LZ','Evento','Podcast','Tenkai','Otro'];
+function fillFuenteSelects(){document.querySelectorAll('select.fuente-select').forEach(sel=>{sel.innerHTML=FUENTES.map(f=>`<option>${f}</option>`).join('');});}
+fillFuenteSelects();
+function setV(id,val){const el=document.getElementById(id);if(!el)return;const v=val!==undefined&&val!==null?val:'';
+  // Valores viejos que ya no están en la lista (ej. "Web") se agregan como opción para no perderlos al guardar
+  if(el.tagName==='SELECT'&&v!==''&&![...el.options].some(o=>o.value===String(v))){const o=document.createElement('option');o.textContent=v;o.dataset.legacy='1';el.appendChild(o);}
+  el.value=v;}
 function activePage(){const a=document.querySelector('.page.active');return a?a.id.replace('page-',''):'panel';}
 function sBadge(s){
   const m={'Activo':'s-activo','Finalizado':'s-finalizado','Pausado':'s-pausado','Convertido':'s-convertido','Convertido/a':'s-convertido','Descartado':'s-descartado','Descartado/a':'s-descartado','No show':'s-noshow','Buenas Posibilidades':'s-posible','Buenas posibilidades':'s-posible','Dudoso/a':'s-posible','Pocas posibilidades':'s-descartado','Pendiente':'s-noshow','Eidos':'s-eidos','UDESA':'s-udesa','LZ':'s-lz','Tenkai':'s-activo','UNLP':'s-posible','LinkedIn':'s-eidos','Instagram':'s-convertido','Referencia':'s-convertido','B2B':'s-posible'};
@@ -2164,7 +2171,7 @@ function convertEntrevista(idx){
   if(!e)return;
   if(e.status==='No show'){toast('No se puede convertir una entrevista marcada como no show','w');return;}
   if(!confirm(`¿Crear un nuevo proceso 1:1 para ${e.nombre}? Podrás completar condiciones, encuentros y cobros a continuación.`))return;
-  const origenes=['Tenkai','UDESA','LZ','UNLP','Referencia','LinkedIn','Instagram'];
+  const origenes=FUENTES;
   const nuevo={nombre:e.nombre,pais:e.pais||'ARG',moneda:'ARS',origen:origenes.includes(e.canal)?e.canal:'Otro',modalidad:'Único',reuniones:6,precio:0,realizadas:0,pagos:[],cobrado:0,status:'Activo',inicio:todayISO(),fin:'',notas:`Creado desde entrevista del ${e.fecha||'sin fecha'} · Plan consultado: ${e.plan||'–'}${e.notas?` · Notas: ${e.notas}`:''}`};
   clientes.push(nuevo);
   e.status='Convertido/a';
